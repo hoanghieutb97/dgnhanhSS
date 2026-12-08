@@ -43,8 +43,8 @@ export default function DonggoiPage() {
     }
   }, [originalBarcode, displayUnits.length]);
 
-  // Phím tắt: Enter = đóng hộp thông báo; Numpad 1 = QC pass thẻ đang chọn
-  // (dùng Numpad1 để máy quét barcode không kích hoạt nhầm)
+  // Phím tắt: Enter = đóng hộp thông báo; Ctrl+Alt+P = QC pass thẻ đang chọn
+  // (không dùng phím P trơ vì mã đơn PWN... bắt đầu bằng P và máy quét sẽ gõ vào ô nhập)
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === "Enter" && scanResult) {
@@ -53,7 +53,7 @@ export default function DonggoiPage() {
         if (scanResultTimeout) clearTimeout(scanResultTimeout);
         return;
       }
-      if (e.code === "Numpad1" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (e.code === "KeyP" && e.ctrlKey && e.altKey && !e.metaKey) {
         e.preventDefault();
         handleQcPass();
       }
