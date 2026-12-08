@@ -2,7 +2,7 @@
 
 import { NOTE_CONTENT_BLACKLIST } from "@/constants";
 import { useAuth } from "@/app/context/AuthContext";
-import { fetchSubBarcodeLookup, fetchOrderUnits } from "@/app/lib/barcodeService";
+import { fetchSubBarcodeLookup, fetchOrderUnits, qcPassUnit } from "@/app/lib/barcodeService";
 import { login } from "@/app/lib/auth";
 import { useRef, useEffect, useState } from "react";
 import ImageViewer from "@/app/components/ImageViewer";
@@ -43,18 +43,24 @@ export default function DonggoiPage() {
     }
   }, [originalBarcode, displayUnits.length]);
 
-  // Enter = đóng hộp thông báo
+  // Phím tắt: Enter = đóng hộp thông báo; Numpad 1 = QC pass thẻ đang chọn
+  // (dùng Numpad1 để máy quét barcode không kích hoạt nhầm)
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === "Enter" && scanResult) {
         e.preventDefault();
         setScanResult(null);
         if (scanResultTimeout) clearTimeout(scanResultTimeout);
+        return;
+      }
+      if (e.code === "Numpad1" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        handleQcPass();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [scanResult, scanResultTimeout]);
+  }, [scanResult, scanResultTimeout, displayUnits, originalBarcode, token]);
 
   const handleBarcodeChange = (e) => {
     const value = e.target.value;
@@ -201,6 +207,41 @@ export default function DonggoiPage() {
       console.error("Token refresh error:", error);
       tokenRefreshPromiseRef.current = null;
       return null;
+    }
+  };
+
+  // Chọn unit đang active của thẻ: ưu tiên unit chưa packaged và không broken
+  const pickActiveUnit = (card) => {
+    const live = (card?.units || []).filter((u) => u.status !== "broken");
+    return live.find((u) => u.status !== "packaged") || live[0] || null;
+  };
+
+  // QC pass cho thẻ đang chọn, rồi tải lại đơn để cập nhật trạng thái
+  const handleQcPass = async () => {
+    const card = displayUnits.find((u) => u.code === originalBarcode);
+    if (!card) {
+      setScanResult({ success: false, message: "❌ Chọn card trước" });
+      return;
+    }
+    const unit = pickActiveUnit(card);
+    if (!unit) {
+      setScanResult({ success: false, message: "❌ Card không có unit đang hoạt động" });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const result = await qcPassUnit(unit.code, token, handleTokenRefresh);
+      setScanResult({ success: result.success, message: (result.success ? "✅ " : "❌ ") + result.message });
+      if (result.success && card.pwOrderId) {
+        const fresh = await fetchOrderUnits(card.pwOrderId, token, handleTokenRefresh);
+        if (fresh?.units) {
+          setVendorCount(fresh.vendorCount || 0);
+          setDisplayUnits(fresh.units);
+        }
+      }
+    } finally {
+      setLoading(false);
     }
   };
 

@@ -37,3 +37,26 @@ export async function fetchOrderUnits(pwOrderId, token, onTokenRefresh = null) {
     return null;
   }
 }
+
+// QC pass cho một unit (sub-barcode)
+export async function qcPassUnit(barcode, token, onTokenRefresh = null) {
+  try {
+    const response = await fetch(`/api/qc-pass?barcode=${encodeURIComponent(barcode)}`, {
+      method: "GET",
+      headers: { authorization: `Bearer ${getToken() || token}`, accept: "application/json" },
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (response.status === 401) {
+      if (onTokenRefresh) {
+        const newToken = await onTokenRefresh();
+        if (newToken) return qcPassUnit(barcode, newToken, null);
+      }
+      return { success: false, message: "Hết phiên đăng nhập" };
+    }
+    return { success: response.ok && data.success !== false, message: data.message || data.error || "QC thất bại", data };
+  } catch (error) {
+    console.error("QC pass error:", error);
+    return { success: false, message: "Lỗi kết nối QC" };
+  }
+}
