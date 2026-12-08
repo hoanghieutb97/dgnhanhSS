@@ -1,15 +1,14 @@
 import { AUTH_ENDPOINT } from "@/constants";
 
-// Đăng nhập bằng tài khoản trong .env.local (PRINTWAY_EMAIL / PRINTWAY_PASSWORD).
-// Client có thể gửi email/password khác; nếu không gửi thì dùng tài khoản env.
+// Đăng nhập bằng tài khoản do người dùng nhập (không dùng tài khoản mặc định trên server)
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
-    const email = body.email || process.env.PRINTWAY_EMAIL;
-    const password = body.password || process.env.PRINTWAY_PASSWORD;
+    const email = body.email;
+    const password = body.password;
 
     if (!email || !password) {
-      return Response.json({ error: "Thiếu PRINTWAY_EMAIL / PRINTWAY_PASSWORD" }, { status: 500 });
+      return Response.json({ error: "Thiếu email hoặc mật khẩu" }, { status: 400 });
     }
 
     const response = await fetch(AUTH_ENDPOINT, {
@@ -22,12 +21,11 @@ export async function POST(request) {
 
     if (!response.ok || !data.success || !data.data?.accessToken) {
       return Response.json(
-        { error: data.message || `Login failed: ${response.statusText}` },
-        { status: response.status || 401 }
+        { error: data.message || "Sai tài khoản hoặc mật khẩu" },
+        { status: response.ok ? 401 : response.status }
       );
     }
 
-    // Trả về dạng { token, user } cho client
     return Response.json({
       token: data.data.accessToken,
       user: { id: data.data.userId },

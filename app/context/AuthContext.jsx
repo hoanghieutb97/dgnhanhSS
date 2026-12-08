@@ -1,42 +1,39 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
-import { login, getToken } from "@/app/lib/auth";
-
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { clearAuth, getToken } from "@/app/lib/auth";
 
 const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [token, setToken] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  // Đọc token từ localStorage mỗi khi đổi trang; chưa có token thì về trang đăng nhập
   useEffect(() => {
-    const initToken = async () => {
-      try {
-        let currentToken = getToken();
+    const saved = getToken();
+    setToken(saved);
+    setIsLoading(false);
+    if (!saved && pathname !== "/login") {
+      router.replace("/login");
+    }
+  }, [pathname, router]);
 
-        if (!currentToken) {
-          const result = await login();
-          if (result.success) {
-            currentToken = result.token;
-          }
-        }
-
-        setToken(currentToken);
-      } catch (error) {
-        console.error("Init token error:", error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    initToken();
-  }, []);
+  // Đăng xuất: xóa localStorage và về trang đăng nhập
+  const logout = useCallback(() => {
+    clearAuth();
+    setToken(null);
+    router.replace("/login");
+  }, [router]);
 
   const value = {
     token,
     isLoading,
     isAuthenticated: !!token,
+    logout,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -3,12 +3,11 @@
 import { NOTE_CONTENT_BLACKLIST } from "@/constants";
 import { useAuth } from "@/app/context/AuthContext";
 import { fetchSubBarcodeLookup, fetchOrderUnits, qcCheckUnit, qcPassUnit, packageUnit } from "@/app/lib/barcodeService";
-import { login } from "@/app/lib/auth";
 import { useRef, useEffect, useState } from "react";
 import ImageViewer from "@/app/components/ImageViewer";
 
 export default function DonggoiPage() {
-  const { isAuthenticated, isLoading, token } = useAuth();
+  const { isAuthenticated, isLoading, token, logout } = useAuth();
   const inputRef = useRef(null);
   const [barcode, setBarcode] = useState("");
   const [scannedList, setScannedList] = useState([]);
@@ -22,9 +21,6 @@ export default function DonggoiPage() {
   const [scannedUnitCode, setScannedUnitCode] = useState(null);
   // Thông tin đơn đang hiển thị: mã đơn và tên đơn
   const [orderInfo, setOrderInfo] = useState(null);
-
-  // Token refresh queue - prevent multiple login calls
-  const tokenRefreshPromiseRef = useRef(null);
 
   // Focus input khi mount và auto-focus lại khi loading xong
   useEffect(() => {
@@ -198,41 +194,10 @@ export default function DonggoiPage() {
     return notes.join(' <=> ');
   };
 
-  // Token refresh callback with queue to prevent multiple simultaneous login calls
+  // Token hết hạn (API trả 401): đăng xuất, xóa localStorage và về trang đăng nhập
   const handleTokenRefresh = async () => {
-    // If token refresh is already in progress, wait for it
-    if (tokenRefreshPromiseRef.current) {
-      console.log("⏳ Token refresh already in progress, waiting...");
-      return tokenRefreshPromiseRef.current;
-    }
-
-    try {
-      console.log("🔄 Refreshing token...");
-
-      // Create and store the refresh promise
-      tokenRefreshPromiseRef.current = login()
-        .then((result) => {
-          if (result.success) {
-            console.log("✅ Token refreshed successfully");
-            return result.token;
-          }
-          return null;
-        })
-        .catch((error) => {
-          console.error("Token refresh failed:", error);
-          return null;
-        })
-        .finally(() => {
-          // Clear the promise when done
-          tokenRefreshPromiseRef.current = null;
-        });
-
-      return tokenRefreshPromiseRef.current;
-    } catch (error) {
-      console.error("Token refresh error:", error);
-      tokenRefreshPromiseRef.current = null;
-      return null;
-    }
+    logout();
+    return null;
   };
 
   // Thẻ broken = mọi unit trong thẻ đều broken: không hiển thị, không đếm, không active

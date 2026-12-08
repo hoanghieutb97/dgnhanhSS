@@ -1,25 +1,27 @@
+// Lưu trong localStorage: token, tài khoản, mật khẩu
 const TOKEN_KEY = "auth_token";
+const EMAIL_KEY = "auth_email";
+const PASSWORD_KEY = "auth_password";
 
-// Không truyền email/password => server dùng tài khoản trong .env.local
+// Đăng nhập bằng tài khoản người dùng nhập, lưu token + tài khoản + mật khẩu
 export async function login(email, password) {
   try {
     const response = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(email && password ? { email, password } : {}),
+      body: JSON.stringify({ email, password }),
     });
-
     const data = await response.json().catch(() => ({}));
+
     if (!response.ok || !data.token) {
-      throw new Error(data.error || `Login failed: ${response.statusText}`);
+      throw new Error(data.error || "Đăng nhập thất bại");
     }
 
-    if (typeof window !== "undefined") {
-      localStorage.setItem(TOKEN_KEY, data.token);
-    }
+    localStorage.setItem(TOKEN_KEY, data.token);
+    localStorage.setItem(EMAIL_KEY, email);
+    localStorage.setItem(PASSWORD_KEY, password);
     return { success: true, token: data.token, user: data.user };
   } catch (error) {
-    console.error("Login error:", error.message);
     return { success: false, error: error.message };
   }
 }
@@ -29,13 +31,10 @@ export function getToken() {
   return localStorage.getItem(TOKEN_KEY);
 }
 
-export function clearToken() {
-  if (typeof window !== "undefined") {
-    localStorage.removeItem(TOKEN_KEY);
-  }
-}
-
-export async function refreshToken() {
-  clearToken();
-  return login();
+// Xóa token, tài khoản và mật khẩu khỏi localStorage (đăng xuất)
+export function clearAuth() {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(EMAIL_KEY);
+  localStorage.removeItem(PASSWORD_KEY);
 }
