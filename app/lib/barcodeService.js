@@ -60,3 +60,50 @@ export async function qcPassUnit(barcode, token, onTokenRefresh = null) {
     return { success: false, message: "Lỗi kết nối QC" };
   }
 }
+
+// Đóng gói một unit (sub-barcode)
+export async function packageUnit(barcode, token, onTokenRefresh = null) {
+  try {
+    const response = await fetch("/api/package-scan", {
+      method: "POST",
+      headers: { authorization: `Bearer ${getToken() || token}`, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ barcode }),
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (response.status === 401) {
+      if (onTokenRefresh) {
+        const newToken = await onTokenRefresh();
+        if (newToken) return packageUnit(barcode, newToken, null);
+      }
+      return { success: false, message: "Hết phiên đăng nhập" };
+    }
+    return { success: response.ok && data.success !== false, message: data.message || data.error || "Đóng gói thất bại", data };
+  } catch (error) {
+    console.error("Package error:", error);
+    return { success: false, message: "Lỗi kết nối đóng gói" };
+  }
+}
+
+// Kiểm tra trước khi QC pass -> { success, message }
+export async function qcCheckUnit(barcode, token, onTokenRefresh = null) {
+  try {
+    const response = await fetch(`/api/qc-check?barcode=${encodeURIComponent(barcode)}`, {
+      method: "GET",
+      headers: { authorization: `Bearer ${getToken() || token}`, accept: "application/json" },
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (response.status === 401) {
+      if (onTokenRefresh) {
+        const newToken = await onTokenRefresh();
+        if (newToken) return qcCheckUnit(barcode, newToken, null);
+      }
+      return { success: false, message: "Hết phiên đăng nhập" };
+    }
+    return { success: response.ok && data.success === true, message: data.message || data.error || "Không kiểm tra được QC" };
+  } catch (error) {
+    console.error("QC check error:", error);
+    return { success: false, message: "Lỗi kết nối kiểm tra QC" };
+  }
+}

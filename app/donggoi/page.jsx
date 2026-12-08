@@ -2,7 +2,7 @@
 
 import { NOTE_CONTENT_BLACKLIST } from "@/constants";
 import { useAuth } from "@/app/context/AuthContext";
-import { fetchSubBarcodeLookup, fetchOrderUnits, qcPassUnit } from "@/app/lib/barcodeService";
+import { fetchSubBarcodeLookup, fetchOrderUnits, qcCheckUnit, qcPassUnit, packageUnit } from "@/app/lib/barcodeService";
 import { login } from "@/app/lib/auth";
 import { useRef, useEffect, useState } from "react";
 import ImageViewer from "@/app/components/ImageViewer";
@@ -58,6 +58,10 @@ export default function DonggoiPage() {
       if (e.code === "Semicolon" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault();
         handleQcPass();
+      }
+      if (e.code === "Quote" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        handlePackage();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -221,7 +225,7 @@ export default function DonggoiPage() {
 
   // Chọn unit đang active của thẻ: ưu tiên unit chưa packaged và không broken
   const pickActiveUnit = (card) => {
-    const live = (card?.units || []).filter((u) => !isBrokenCard(u));
+    const live = (card?.units || []).filter((u) => u.status !== "broken");
     return live.find((u) => u.status !== "packaged") || live[0] || null;
   };
 
@@ -237,12 +241,64 @@ export default function DonggoiPage() {
       setScanResult({ success: false, message: "❌ Card không có unit đang hoạt động" });
       return;
     }
+    // Card đã packaged thì không cần QC nữa
+    if (unit.status === "packaged") {
+      setScanResult({ success: false, message: "❌ Card đã packaged, không cần QC" });
+      return;
+    }
 
     setLoading(true);
     try {
+      // Kiểm tra trước: nếu xưởng không hỗ trợ bước QC thì báo lỗi và không pass
+      const check = await qcCheckUnit(unit.code, token, handleTokenRefresh);
+      if (!check.success) {
+        setScanResult({ success: false, message: "❌ " + check.message });
+        return;
+      }
+
       const result = await qcPassUnit(unit.code, token, handleTokenRefresh);
-      setScanResult({ success: result.success, message: (result.success ? "✅ " : "❌ ") + result.message });
+      // Thành công: không hiện dialog (API trả về key dịch thô). Thất bại: báo lỗi.
+      if (!result.success) {
+        setScanResult({ success: false, message: "❌ " + result.message });
+      }
       if (result.success && card.pwOrderId) {
+        const fresh = await fetchOrderUnits(card.pwOrderId, token, handleTokenRefresh);
+        if (fresh?.units) {
+          setVendorCount(fresh.vendorCount || 0);
+          setDisplayUnits(fresh.units.filter((u) => !isBrokenCard(u)));
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Đóng gói thẻ đang chọn (phím '), rồi tải lại đơn
+  const handlePackage = async () => {
+    const card = displayUnits.find((u) => u.code === originalBarcode);
+    if (!card) {
+      setScanResult({ success: false, message: "❌ Chọn card trước" });
+      return;
+    }
+    const unit = pickActiveUnit(card);
+    if (!unit) {
+      setScanResult({ success: false, message: "❌ Card không có unit đang hoạt động" });
+      return;
+    }
+    if (unit.status === "packaged") {
+      setScanResult({ success: false, message: "❌ Card đã packaged" });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const result = await packageUnit(unit.code, token, handleTokenRefresh);
+      // Thành công: không hiện dialog (API trả về key dịch thô). Thất bại: báo lỗi.
+      if (!result.success) {
+        setScanResult({ success: false, message: "❌ " + result.message });
+        return;
+      }
+      if (card.pwOrderId) {
         const fresh = await fetchOrderUnits(card.pwOrderId, token, handleTokenRefresh);
         if (fresh?.units) {
           setVendorCount(fresh.vendorCount || 0);
