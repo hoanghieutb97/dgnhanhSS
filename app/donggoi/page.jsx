@@ -20,6 +20,8 @@ export default function DonggoiPage() {
   const [vendorCount, setVendorCount] = useState(0);
   // Mã unit vừa quét (để badge trên thẻ hiện trạng thái của unit đó)
   const [scannedUnitCode, setScannedUnitCode] = useState(null);
+  // Thông tin đơn đang hiển thị: mã đơn và tên đơn
+  const [orderInfo, setOrderInfo] = useState(null);
 
   // Token refresh queue - prevent multiple login calls
   const tokenRefreshPromiseRef = useRef(null);
@@ -81,6 +83,11 @@ export default function DonggoiPage() {
 
     return (
       <div className="mt-8 flex flex-col overflow-y-auto" style={{ height: 'calc(100vh - 220px)' }}>
+        {orderInfo && (
+          <p className="mb-2">
+            <span className="inline-block bg-white text-black font-black text-4xl px-4 py-1 rounded-lg">{orderInfo.pwOrderId}</span>
+          </p>
+        )}
         <h5 className="text-2xl font-semibold text-white mb-4">
           Tổng:  <span className="text-5xl text-red-600 font-bold">{units.filter((u) => !isBrokenCard(u)).length}</span>
           {vendorCount > 1 && (
@@ -154,11 +161,15 @@ export default function DonggoiPage() {
   // Check if unit has any notes (excluding blacklisted content)
   const hasNotes = (unit) => {
     if (!unit?.details) return false;
-    const hasProductionNote = unit.details.productionNote !== null;
-    const hasPartnerNote = unit.details.partnerNote !== "";
-    const hasPartnerAccessories = Array.isArray(unit.details.partnerAccessories) && unit.details.partnerAccessories.length > 0;
+    const d = unit.details;
+    const hasProductionNote = d.productionNote !== null && d.productionNote !== undefined;
+    const hasPartnerNote = d.partnerNote !== "" && d.partnerNote !== undefined;
+    const hasPartnerAccessories = Array.isArray(d.partnerAccessories) && d.partnerAccessories.length > 0;
+    const hasReasonSeller = d.reasonSeller !== null && d.reasonSeller !== undefined && d.reasonSeller !== "";
+    const hasPackageNote = d.packageNote !== null && d.packageNote !== undefined && d.packageNote !== "";
+    const hasAccessoryMedia = d.hasAccessoryMedia === true;
 
-    if (!( hasProductionNote || hasPartnerNote || hasPartnerAccessories)) {
+    if (!(hasProductionNote || hasPartnerNote || hasPartnerAccessories || hasReasonSeller || hasPackageNote || hasAccessoryMedia)) {
       return false;
     }
 
@@ -175,11 +186,15 @@ export default function DonggoiPage() {
   const getNoteContent = (unit) => {
     if (!unit?.details) return "";
     const notes = [];
-    if (unit.details.productionNote !== null) notes.push(unit.details.productionNote);
-    if (unit.details.partnerNote !== "") notes.push(unit.details.partnerNote);
-    if (Array.isArray(unit.details.partnerAccessories) && unit.details.partnerAccessories.length > 0) {
-      notes.push(unit.details.partnerAccessories.map(a => a.name).join(", "));
+    const d = unit.details;
+    if (d.productionNote !== null && d.productionNote !== undefined) notes.push(d.productionNote);
+    if (d.partnerNote !== "" && d.partnerNote !== undefined) notes.push(d.partnerNote);
+    if (Array.isArray(d.partnerAccessories) && d.partnerAccessories.length > 0) {
+      notes.push(d.partnerAccessories.map(a => a.name).join(", "));
     }
+    if (d.reasonSeller) notes.push(d.reasonSeller);
+    if (d.packageNote) notes.push(d.packageNote);
+    if (d.hasAccessoryMedia) notes.push("[ảnh phụ kiện]");
     return notes.join(' <=> ');
   };
 
@@ -340,6 +355,7 @@ export default function DonggoiPage() {
           units: allUnits,
         }]);
         setDisplayUnits(allUnits);
+        setOrderInfo({ pwOrderId: data.order.pwOrderId, orderName: data.order.orderName });
         setScannedUnitCode(null);
         setOriginalBarcode(allUnits[0]?.code || "");
         return;
@@ -368,6 +384,7 @@ export default function DonggoiPage() {
           units: allUnits,
         }]);
         setDisplayUnits(allUnits);
+        setOrderInfo({ pwOrderId: data.order.pwOrderId, orderName: data.order.orderName });
         setOriginalBarcode(data.unit.code);
         setScannedUnitCode(value);
       } else {

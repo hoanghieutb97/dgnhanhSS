@@ -47,6 +47,9 @@ function toUnit(row) {
   };
 }
 
+// Có nội dung thật sự (không null, không rỗng)
+const hasText = (v) => v !== null && v !== undefined && v !== "";
+
 // Mỗi child của đơn -> một thẻ, kèm các unit thuộc item đó
 function toCards(order, rows) {
   const units = rows.filter((r) => r.pwOrderId === order.pwOrderId).map(toUnit);
@@ -69,9 +72,13 @@ function toCards(order, rows) {
         designUrls: (child.design || []).map((d) => d.media?.url).filter(Boolean),
         productName: child.productName || "",
         sku: child.sku || "",
-        productionNote: null,
-        partnerNote: child.itemNote || "",
-        partnerAccessories: child.accessoryNote ? [{ name: child.accessoryNote }] : [],
+        // Ghi chú: null hoặc "" nghĩa là không có ghi chú
+        productionNote: hasText(child.industryNote) ? child.industryNote : null,
+        partnerNote: hasText(child.itemNote) ? child.itemNote : "",
+        partnerAccessories: hasText(child.accessoryNote) ? [{ name: child.accessoryNote }] : [],
+        reasonSeller: hasText(child.reasonSeller) ? child.reasonSeller : null,
+        packageNote: hasText(child.packageNote) ? child.packageNote : null,
+        hasAccessoryMedia: Array.isArray(child.accessoryMedia) && child.accessoryMedia.length > 0,
         stepNotes: null,
       },
     };
