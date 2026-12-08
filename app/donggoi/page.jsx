@@ -78,7 +78,7 @@ export default function DonggoiPage() {
     return (
       <div className="mt-8 flex flex-col overflow-y-auto" style={{ height: 'calc(100vh - 220px)' }}>
         <h5 className="text-2xl font-semibold text-white mb-4">
-          Tổng:  <span className="text-5xl text-red-600 font-bold">{units.filter(u => u.status !== "broken").length}</span>
+          Tổng:  <span className="text-5xl text-red-600 font-bold">{units.filter((u) => !isBrokenCard(u)).length}</span>
           {vendorCount > 1 && (
             <span className="ml-4 px-3 py-1 rounded-lg text-2xl font-bold" style={{ backgroundColor: "lab(36 72.92 -88.87)" }}>
               Đơn Ghép
@@ -86,7 +86,7 @@ export default function DonggoiPage() {
           )}
         </h5>
         <div className="grid grid-cols-1 gap-0 w-full overflow-y-auto">
-          {units.filter(u => u.status !== "broken").map((unit, index) => {
+          {units.filter((u) => !isBrokenCard(u)).map((unit, index) => {
             const shownUnit = unit.units?.find((u) => u.code === scannedUnitCode) || pickActiveUnit(unit);
             const badgeStatus = shownUnit?.status || unit.status;
             return (
@@ -216,9 +216,12 @@ export default function DonggoiPage() {
     }
   };
 
+  // Thẻ broken = mọi unit trong thẻ đều broken: không hiển thị, không đếm, không active
+  const isBrokenCard = (card) => !(card?.units || []).some((u) => u.status !== "broken");
+
   // Chọn unit đang active của thẻ: ưu tiên unit chưa packaged và không broken
   const pickActiveUnit = (card) => {
-    const live = (card?.units || []).filter((u) => u.status !== "broken");
+    const live = (card?.units || []).filter((u) => !isBrokenCard(u));
     return live.find((u) => u.status !== "packaged") || live[0] || null;
   };
 
@@ -243,7 +246,7 @@ export default function DonggoiPage() {
         const fresh = await fetchOrderUnits(card.pwOrderId, token, handleTokenRefresh);
         if (fresh?.units) {
           setVendorCount(fresh.vendorCount || 0);
-          setDisplayUnits(fresh.units);
+          setDisplayUnits(fresh.units.filter((u) => !isBrokenCard(u)));
         }
       }
     } finally {
@@ -265,7 +268,7 @@ export default function DonggoiPage() {
           setScanResult({ success: false, message: `❌ Không tìm thấy đơn (${value})` });
           return;
         }
-        const allUnits = data.units.filter((u) => u.status !== "broken");
+        const allUnits = data.units.filter((u) => !isBrokenCard(u));
         setVendorCount(data.vendorCount || 0);
         setScannedList([...scannedList, {
           barcode: value,
@@ -289,7 +292,11 @@ export default function DonggoiPage() {
       // Barcode unit: API trả unit + item + đơn + toàn bộ unit cùng đơn
       const data = await fetchSubBarcodeLookup(value, token, handleTokenRefresh);
       if (data?.unit && data?.order) {
-        const allUnits = data.units.filter((u) => u.status !== "broken");
+        if (isBrokenCard(data.unit)) {
+          setScanResult({ success: false, message: "❌ Unit đã broken" });
+          return;
+        }
+        const allUnits = data.units.filter((u) => !isBrokenCard(u));
         setVendorCount(data.vendorCount || 0);
         setScannedList([...scannedList, {
           barcode: value,
