@@ -18,6 +18,8 @@ export default function DonggoiPage() {
   const [scanResultTimeout, setScanResultTimeout] = useState(null);
   const [loading, setLoading] = useState(false);
   const [vendorCount, setVendorCount] = useState(0);
+  // Mã unit vừa quét (để badge trên thẻ hiện trạng thái của unit đó)
+  const [scannedUnitCode, setScannedUnitCode] = useState(null);
 
   // Token refresh queue - prevent multiple login calls
   const tokenRefreshPromiseRef = useRef(null);
@@ -84,7 +86,10 @@ export default function DonggoiPage() {
           )}
         </h5>
         <div className="grid grid-cols-1 gap-0 w-full overflow-y-auto">
-          {units.filter(u => u.status !== "broken").map((unit, index) => (
+          {units.filter(u => u.status !== "broken").map((unit, index) => {
+            const shownUnit = unit.units?.find((u) => u.code === scannedUnitCode) || pickActiveUnit(unit);
+            const badgeStatus = shownUnit?.status || unit.status;
+            return (
             <div
               key={unit.id}
               data-card-code={unit.code}
@@ -116,15 +121,15 @@ export default function DonggoiPage() {
               </span>
 
               {/* Status Badge - Absolute top-right */}
-              {unit.status && (
+              {badgeStatus && (
                 <span className={`absolute top-2 right-2 px-3 py-2 rounded text-base font-semibold text-white ${
-                  unit.status === "print" ? "bg-blue-500" :
-                  unit.status === "cut" ? "bg-green-500" :
-                  unit.status === "qc_pass" ? "bg-purple-500" :
-                  unit.status === "package" ? "bg-red-500" :
+                  badgeStatus === "print" ? "bg-blue-500" :
+                  badgeStatus === "cut" ? "bg-green-500" :
+                  badgeStatus === "qc" || badgeStatus === "qc_pass" ? "bg-purple-500" :
+                  badgeStatus === "package" || badgeStatus === "packaged" ? "bg-red-500" :
                   "bg-gray-500"
                 }`}>
-                  {unit.status}
+                  {badgeStatus}
                 </span>
               )}
 
@@ -135,7 +140,8 @@ export default function DonggoiPage() {
                 </span>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     );
@@ -275,6 +281,7 @@ export default function DonggoiPage() {
           units: allUnits,
         }]);
         setDisplayUnits(allUnits);
+        setScannedUnitCode(null);
         setOriginalBarcode(allUnits[0]?.code || "");
         return;
       }
@@ -299,6 +306,7 @@ export default function DonggoiPage() {
         }]);
         setDisplayUnits(allUnits);
         setOriginalBarcode(data.unit.code);
+        setScannedUnitCode(value);
       } else {
         setScanResult({ success: false, message: `❌ Mã vạch không hợp lệ hoặc không tìm thấy (${value})` });
       }
